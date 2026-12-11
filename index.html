@@ -537,6 +537,11 @@ function finishBreathing() {
 function downloadReflectionsAsPDF() {
   const { jsPDF } = window.jspdf;
   const doc = new jsPDF();
+  // The PDF's built-in font covers Western letters and punctuation (curly quotes,
+  // dashes) but not emoji, which would print as garbage: drop those.
+  const clean = s => (s || '').replace(/ /g, ' ')
+    .replace(/[^\n\x20-\x7E¡-ÿŒœŠšŸŽžƒˆ˜–—‘-‚“-„†-•…‰‹›€™]/g, '')
+    .replace(/ {2,}/g, ' ').replace(/ +\n/g, '\n').trim();
   doc.setFontSize(18);
   doc.text('UnBroken: The Loss Is Real', 20, 20);
   doc.setFontSize(11);
@@ -544,8 +549,10 @@ function downloadReflectionsAsPDF() {
   doc.text(new Date().toLocaleDateString(), 20, 30);
   doc.setTextColor(0);
   let y = 45;
+  const emotions = [...document.querySelectorAll('#step-2 .emotion-btn.selected')].map(b => clean(b.textContent)).join(', ');
   const fields = [
     { label: 'What I felt hearing "whatever you feel is valid"', id: 'reflection-1' },
+    { label: 'The emotions I named', text: emotions },
     { label: 'Messages about bouncing back quickly', id: 'reflection-2a' },
     { label: 'What compassion would change', id: 'reflection-2b' },
     { label: 'The leadup to the loss', id: 'phase-leadup' },
@@ -558,18 +565,21 @@ function downloadReflectionsAsPDF() {
     { label: 'How I feel now', id: 'feeling-check' },
   ];
   fields.forEach(f => {
-    const val = document.getElementById(f.id)?.value || '';
-    if (!val.trim()) return;
+    const val = clean(f.id ? document.getElementById(f.id)?.value : f.text);
+    if (!val) return;
     doc.setFont(undefined, 'bold');
     doc.setFontSize(12);
-    if (y > 270) { doc.addPage(); y = 20; }
+    if (y > 262) { doc.addPage(); y = 20; }
     doc.text(f.label, 20, y); y += 8;
     doc.setFont(undefined, 'normal');
     doc.setFontSize(11);
-    const lines = doc.splitTextToSize(val, 170);
-    if (y + lines.length * 7 > 280) { doc.addPage(); y = 20; }
-    doc.text(lines, 20, y);
-    y += lines.length * 7 + 10;
+    // line by line, so a long answer carries on to the next page
+    doc.splitTextToSize(val, 170).forEach(line => {
+      if (y > 280) { doc.addPage(); y = 20; }
+      doc.text(line, 20, y);
+      y += 7;
+    });
+    y += 10;
   });
   doc.save('unbroken-the-loss-is-real-reflections.pdf');
 }
